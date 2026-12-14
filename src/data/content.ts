@@ -37,7 +37,7 @@ export interface ThisOrThatOption {
   id: string;
   label: string;
   subtitle: string;
-  icon: 'moon' | 'sun' | 'coffee' | 'car' | 'spark' | 'heart' | 'smile' | 'music';
+  icon: 'moon' | 'sun' | 'coffee' | 'car' | 'spark' | 'heart' | 'smile' | 'music' | 'phone' | 'video';
   reaction: string;
 }
 
@@ -271,21 +271,21 @@ export const SITE_CONTENT = {
         },
       },
       {
-        id: 'r3-hangout-vibe',
-        prompt: 'Ideal evening together?',
+        id: 'r3-calls-preference',
+        prompt: 'What would you prefer?',
         left: {
-          id: 'long-drive',
-          label: 'A slow drive & playlist',
-          subtitle: 'Windows down, singing our favourites',
-          icon: 'car',
-          reaction: 'You get full aux control—just know I am watching you smile the whole ride.',
+          id: 'voice-calls',
+          label: 'Voice calls',
+          subtitle: 'Just talking & listening till late',
+          icon: 'phone',
+          reaction: 'Hearing your voice always makes the day feel softer. ♡',
         },
         right: {
-          id: 'cozy-tea-coffee',
-          label: 'Cozy corner & warm drinks',
-          subtitle: 'Sitting close, talking for hours',
-          icon: 'coffee',
-          reaction: 'Just you, me, and nowhere we need to rush off to. Count me in.',
+          id: 'video-calls',
+          label: 'Video calls',
+          subtitle: 'Actually getting to see your smile',
+          icon: 'video',
+          reaction: 'Honestly, getting to see you smile while we talk wins every time. ♡',
         },
       },
       {

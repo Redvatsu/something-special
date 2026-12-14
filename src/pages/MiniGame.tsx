@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { Car, Coffee, Heart, Moon, Music, Smile, Sparkles, Sun } from 'lucide-react';
+import { Car, Coffee, Heart, Moon, Music, Phone, Smile, Sparkles, Sun, Video } from 'lucide-react';
 import { RomanticButton } from '../components/Button.tsx';
 import {
   SITE_CONTENT,
@@ -36,6 +36,10 @@ function RoundIcon({ icon }: { icon: ThisOrThatOption['icon'] }) {
       return <Music className={cls} aria-hidden="true" />;
     case 'heart':
       return <Heart className={cls} aria-hidden="true" />;
+    case 'phone':
+      return <Phone className={cls} aria-hidden="true" />;
+    case 'video':
+      return <Video className={cls} aria-hidden="true" />;
   }
 }
 
