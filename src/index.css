@@ -1,0 +1,88 @@
+@import "tailwindcss";
+
+:root {
+  --color-cream: #FFF9F3;
+  --color-blush: #FCE8EC;
+  --color-lavender: #EEE8FA;
+  --color-rose: #D98598;
+  --color-soft-pink: #F2B8C6;
+  --color-muted-purple: #A99ACB;
+  --color-warm-brown: #8B6F68;
+  --color-plum: #493746;
+  --color-muted-brown: #8A7477;
+  --color-white: #FFFFFF;
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--color-cream);
+    color: var(--color-plum);
+    font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible {
+    outline: 2px solid var(--color-rose);
+    outline-offset: 2px;
+  }
+}
+
+.font-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-sans {
+  font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.font-hand {
+  font-family: 'Caveat', cursive;
+}
+
+.paper-texture {
+  background-color: var(--color-cream);
+  background-image:
+    radial-gradient(at 15% 15%, rgba(252, 232, 236, 0.72) 0px, transparent 52%),
+    radial-gradient(at 85% 20%, rgba(238, 232, 250, 0.72) 0px, transparent 50%),
+    radial-gradient(at 50% 90%, rgba(242, 184, 198, 0.25) 0px, transparent 55%);
+}
+
+.stationery-card {
+  background-color: #FFFFFF;
+  border: 1px solid rgba(217, 133, 152, 0.22);
+  box-shadow: 0 14px 38px -18px rgba(73, 55, 70, 0.14);
+}
+
+.washi-tape {
+  background: linear-gradient(
+    135deg,
+    rgba(242, 184, 198, 0.55) 0%,
+    rgba(238, 232, 250, 0.65) 100%
+  );
+  border-left: 1px dashed rgba(217, 133, 152, 0.35);
+  border-right: 1px dashed rgba(217, 133, 152, 0.35);
+}
+
+@keyframes gentle-sway {
+  0%, 100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(1.5deg);
+  }
+}
+
+.animate-gentle-sway {
+  animation: gentle-sway 5.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-gentle-sway {
+    animation: none !important;
+  }
+}

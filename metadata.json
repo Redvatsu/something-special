@@ -1,0 +1,6 @@
+{
+  "name": "Somewhere Between Us",
+  "description": "A personal romantic storybook experience created by Vatsal for Deval.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
