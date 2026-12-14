@@ -24,6 +24,7 @@ export const sessions = pgTable('sessions', {
   completedAt: timestamp('completed_at', { withTimezone: true }),
   currentStage: text('current_stage').notNull().default('welcome'),
   completionStatus: text('completion_status').notNull().default('in_progress'),
+  datePreference: text('date_preference'),
   proposalResponse: text('proposal_response'),
   revisitCount: integer('revisit_count').notNull().default(0),
 });

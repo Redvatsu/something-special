@@ -5,24 +5,30 @@ import { MusicToggle } from './components/MusicToggle.tsx';
 import { ProgressHearts } from './components/ProgressHearts.tsx';
 import {
   SITE_CONTENT,
+  type AdventureOption,
   type AppreciationCardItem,
-  type MiniGameOption,
-  type MiniGameQuestion,
+  type LetterItem,
   type StageId,
+  type ThisOrThatOption,
+  type ThisOrThatRound,
 } from './data/content.ts';
 import { musicController } from './lib/music.ts';
 import {
   flushEventQueue,
-  hasCompletedBefore,
-  resetSessionOnceFlagsForReplay,
+  hasVisitedBefore,
+  markVisitedLocally,
+  startNewReplaySession,
   trackEvent,
+  trackImmediateEvent,
   trackProposalSubmission,
 } from './lib/tracker.ts';
 import { AdminDashboard } from './pages/AdminDashboard.tsx';
 import { Appreciation } from './pages/Appreciation.tsx';
 import { BuildUp } from './pages/BuildUp.tsx';
 import { Celebration } from './pages/Celebration.tsx';
+import { FirstAdventure } from './pages/FirstAdventure.tsx';
 import { Introduction } from './pages/Introduction.tsx';
+import { Letters } from './pages/Letters.tsx';
 import { MiniGame } from './pages/MiniGame.tsx';
 import { Proposal } from './pages/Proposal.tsx';
 import { Welcome } from './pages/Welcome.tsx';
@@ -32,25 +38,28 @@ function RomanticStoryExperience() {
   const [stage, setStage] = useState<StageId>('welcome');
   const [runNumber, setRunNumber] = useState(1);
   const [musicPlaying, setMusicPlaying] = useState(false);
+  const [selectedAdventure, setSelectedAdventure] = useState<string | null>(null);
   const [proposalResponse, setProposalResponse] = useState<string | null>(null);
 
-  // Initial website open & session start tracking
   useEffect(() => {
+    const isRevisit = hasVisitedBefore();
+    markVisitedLocally();
+
     void flushEventQueue();
     trackEvent(
       'website_opened',
       'welcome',
-      { title: SITE_CONTENT.websiteTitle },
+      { title: SITE_CONTENT.websiteTitle, revisit: isRevisit },
       { onceKey: 'website_opened' },
     );
     trackEvent(
       'session_started',
       'welcome',
-      { revisit: hasCompletedBefore() },
+      { revisit: isRevisit },
       { onceKey: 'session_started' },
     );
 
-    if (hasCompletedBefore()) {
+    if (isRevisit) {
       trackEvent(
         'website_revisited',
         'welcome',
@@ -77,7 +86,11 @@ function RomanticStoryExperience() {
     }
   };
 
-  const goToStage = (nextStage: StageId, eventName: string, data: Record<string, unknown> = {}) => {
+  const goToStage = (
+    nextStage: StageId,
+    eventName: string,
+    data: Record<string, unknown> = {},
+  ) => {
     setStage(nextStage);
     window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
     trackEvent(eventName, nextStage, data, {
@@ -123,29 +136,80 @@ function RomanticStoryExperience() {
   };
 
   const handleContinueFromAppreciation = () => {
+    goToStage('letters', 'letters_viewed');
+  };
+
+  const handleLetterOpened = (letter: LetterItem, totalOpened: number) => {
+    trackEvent(
+      'letter_opened',
+      'letters',
+      {
+        letterId: letter.id,
+        letterTitle: letter.prompt,
+        totalOpened,
+      },
+      { onceKey: `run_${runNumber}:letter_${letter.id}` },
+    );
+  };
+
+  const handleAllLettersOpened = () => {
+    trackEvent(
+      'letters_explored',
+      'letters',
+      { totalLetters: SITE_CONTENT.letters.items.length },
+      { onceKey: `run_${runNumber}:letters_explored` },
+    );
+  };
+
+  const handleContinueFromLetters = () => {
     goToStage('minigame', 'minigame_started');
   };
 
   const handleMiniGameAnswer = (
-    question: MiniGameQuestion,
-    questionIndex: number,
-    option: MiniGameOption,
+    round: ThisOrThatRound,
+    roundIndex: number,
+    option: ThisOrThatOption,
   ) => {
     trackEvent(
       'minigame_answered',
       'minigame',
       {
-        questionId: question.id,
-        questionIndex,
-        question: question.question,
+        questionId: round.id,
+        questionIndex: roundIndex,
+        question: round.prompt,
         answer: option.label,
         optionId: option.id,
       },
-      { onceKey: `run_${runNumber}:q_${question.id}` },
+      { onceKey: `run_${runNumber}:round_${round.id}` },
     );
+
+    if (roundIndex === SITE_CONTENT.miniGame.rounds.length) {
+      trackEvent(
+        'minigame_completed',
+        'minigame',
+        { totalRounds: SITE_CONTENT.miniGame.rounds.length },
+        { onceKey: `run_${runNumber}:minigame_completed` },
+      );
+    }
   };
 
   const handleCompleteMiniGame = () => {
+    goToStage('adventure', 'adventure_viewed');
+  };
+
+  const handleSelectAdventure = async (option: AdventureOption) => {
+    setSelectedAdventure(option.title);
+    await trackImmediateEvent(
+      'date_preference_selected',
+      'adventure',
+      {
+        adventureId: option.id,
+        adventureTitle: option.title,
+      },
+    );
+  };
+
+  const handleContinueFromAdventure = () => {
     goToStage('buildup', 'buildup_opened');
   };
 
@@ -157,7 +221,6 @@ function RomanticStoryExperience() {
     setProposalResponse(label);
     await trackProposalSubmission(label, buttonId);
 
-    // Brief pause so "Answer saved ♡" feels special before celebration
     await new Promise<void>((resolve) => {
       window.setTimeout(resolve, prefersReducedMotion ? 180 : 750);
     });
@@ -168,25 +231,37 @@ function RomanticStoryExperience() {
     trackEvent(
       'celebration_opened',
       'celebration',
-      { selectedResponse: label },
+      { selectedResponse: label, selectedAdventure },
       { onceKey: `run_${runNumber}:celebration_opened` },
     );
     trackEvent(
       'website_completed',
       'celebration',
-      { selectedResponse: label },
+      { selectedResponse: label, selectedAdventure },
       { onceKey: `run_${runNumber}:website_completed` },
     );
   };
 
   const handleReplay = () => {
-    resetSessionOnceFlagsForReplay();
+    startNewReplaySession();
     const nextRun = runNumber + 1;
     setRunNumber(nextRun);
+    setSelectedAdventure(null);
     setProposalResponse(null);
     setStage('welcome');
     window.scrollTo({ top: 0, behavior: prefersReducedMotion ? 'auto' : 'smooth' });
-    trackEvent('website_revisited', 'welcome', { replayRun: nextRun });
+    trackEvent(
+      'website_revisited',
+      'welcome',
+      { replayRun: nextRun },
+      { onceKey: `replay_${nextRun}:website_revisited` },
+    );
+    trackEvent(
+      'session_started',
+      'welcome',
+      { revisit: true, replayRun: nextRun },
+      { onceKey: `replay_${nextRun}:session_started` },
+    );
   };
 
   const backgroundClass =
@@ -202,7 +277,6 @@ function RomanticStoryExperience() {
     >
       <FloatingAmbience stage={stage} />
 
-      {/* Subtle Compact Top Bar (<15% mobile height) */}
       <header className="relative z-20 w-full max-w-5xl mx-auto px-4 sm:px-6 pt-3.5 pb-1 flex items-center justify-between gap-3">
         <span className="font-hand text-xl text-[#8B6F68] whitespace-nowrap shrink-0">
           {SITE_CONTENT.websiteTitle}
@@ -213,7 +287,6 @@ function RomanticStoryExperience() {
         <MusicToggle isPlaying={musicPlaying} onToggle={() => void handleToggleMusic()} />
       </header>
 
-      {/* Main Stage Viewport */}
       <main className="relative z-10 flex-1 flex items-center justify-center py-4 sm:py-8">
         <AnimatePresence mode="wait">
           <motion.div
@@ -237,10 +310,23 @@ function RomanticStoryExperience() {
                 onContinue={handleContinueFromAppreciation}
               />
             )}
+            {stage === 'letters' && (
+              <Letters
+                onLetterOpened={handleLetterOpened}
+                onAllLettersOpened={handleAllLettersOpened}
+                onContinue={handleContinueFromLetters}
+              />
+            )}
             {stage === 'minigame' && (
               <MiniGame
                 onAnswerSelected={handleMiniGameAnswer}
                 onCompleteGame={handleCompleteMiniGame}
+              />
+            )}
+            {stage === 'adventure' && (
+              <FirstAdventure
+                onSelectAdventure={handleSelectAdventure}
+                onContinue={handleContinueFromAdventure}
               />
             )}
             {stage === 'buildup' && (
@@ -252,6 +338,7 @@ function RomanticStoryExperience() {
             {stage === 'celebration' && (
               <Celebration
                 selectedResponse={proposalResponse}
+                selectedAdventure={selectedAdventure}
                 onReplay={handleReplay}
               />
             )}

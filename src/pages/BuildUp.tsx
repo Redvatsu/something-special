@@ -26,14 +26,14 @@ export function BuildUp({ onContinue }: BuildUpProps) {
       timers.push(
         window.setTimeout(() => {
           setVisibleCount(i + 1);
-        }, i * 1150),
+        }, i * 1350),
       );
     }
 
     timers.push(
       window.setTimeout(() => {
         setShowButton(true);
-      }, lines.length * 1150 + 350),
+      }, lines.length * 1350 + 450),
     );
 
     return () => {
@@ -43,13 +43,17 @@ export function BuildUp({ onContinue }: BuildUpProps) {
 
   return (
     <section className="relative z-10 w-full max-w-3xl mx-auto px-5 py-6 sm:py-10 flex flex-col items-center text-center">
-      {/* Storybook illustration of two bears sitting under stars */}
+      {/* Subtle twilight glow behind the storybook illustration */}
       <motion.div
-        initial={prefersReducedMotion ? false : { opacity: 0, y: 14, scale: 0.97 }}
+        initial={prefersReducedMotion ? false : { opacity: 0, y: 16, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.8, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[340px] sm:max-w-[400px]"
+        transition={{ duration: 0.95, ease: [0.16, 1, 0.3, 1] }}
+        className="relative w-full max-w-[340px] sm:max-w-[420px]"
       >
+        <div
+          aria-hidden="true"
+          className="absolute -inset-4 rounded-3xl bg-gradient-to-b from-[#EEE8FA]/70 via-[#FCE8EC]/55 to-transparent blur-2xl -z-10"
+        />
         <StoryImage
           src={SITE_CONTENT.illustrations.bearsStargazing}
           alt="Two cute pastel storybook bears sitting together under a twilight sky"
@@ -57,24 +61,25 @@ export function BuildUp({ onContinue }: BuildUpProps) {
         />
       </motion.div>
 
-      {/* Sequential gentle prose lines */}
-      <div className="mt-8 space-y-4 max-w-lg min-h-[210px] flex flex-col justify-start">
+      {/* Cinematic line-by-line prose sequence */}
+      <div className="mt-9 space-y-5 max-w-xl min-h-[235px] flex flex-col justify-start">
         {lines.map((line, index) => {
           const isVisible = index < visibleCount;
+          const isLatest = index === visibleCount - 1;
           const isLastLine = index === lines.length - 1;
           return (
             <motion.p
               key={index}
               initial={false}
               animate={{
-                opacity: isVisible ? 1 : 0,
-                y: isVisible ? 0 : 10,
+                opacity: isVisible ? (isLatest || isLastLine ? 1 : 0.78) : 0,
+                y: isVisible ? 0 : 12,
               }}
-              transition={{ duration: 0.75, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
               className={
                 isLastLine
-                  ? 'font-display text-xl sm:text-2xl italic font-medium text-[#493746] pt-2 leading-relaxed text-balance'
-                  : 'text-base sm:text-lg text-[#493746]/85 leading-relaxed'
+                  ? 'font-display text-2xl sm:text-[28px] italic font-medium text-[#493746] pt-2 leading-relaxed text-balance'
+                  : 'text-base sm:text-[18px] text-[#493746]/88 leading-relaxed'
               }
             >
               {line}
@@ -83,12 +88,12 @@ export function BuildUp({ onContinue }: BuildUpProps) {
         })}
       </div>
 
-      <div className="mt-7 min-h-[56px] flex items-center justify-center">
+      <div className="mt-8 min-h-[58px] flex items-center justify-center">
         {showButton && (
           <motion.div
-            initial={prefersReducedMotion ? false : { opacity: 0, y: 10 }}
+            initial={prefersReducedMotion ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6 }}
+            transition={{ duration: 0.7, ease: [0.16, 1, 0.3, 1] }}
           >
             <RomanticButton onClick={onContinue}>
               {SITE_CONTENT.buildUp.buttonText}

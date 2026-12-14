@@ -3,6 +3,7 @@ import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
   Check,
   Clock,
+  Compass,
   Copy,
   Download,
   Heart,
@@ -26,6 +27,7 @@ interface SessionRow {
   completedAt: string | null;
   currentStage: string;
   completionStatus: string;
+  datePreference: string | null;
   proposalResponse: string | null;
   revisitCount: number;
 }
@@ -44,15 +46,18 @@ interface DashboardResponse {
   sessions: SessionRow[];
   interactions: InteractionRow[];
   emailConfigured: boolean;
+  webhookConfigured?: boolean;
 }
 
 const STAGE_LABELS: Record<string, string> = {
   welcome: 'Welcome Envelope',
-  introduction: 'Introduction',
+  introduction: 'Personal Introduction',
   appreciation: 'Things I Adore',
-  minigame: 'Mini-Game',
+  letters: 'A Few Little Letters',
+  minigame: 'Our Little Game',
+  adventure: 'Our First Adventure',
   buildup: 'Romantic Build-Up',
-  proposal: 'Proposal Screen',
+  proposal: 'Final Proposal',
   celebration: 'Celebration',
 };
 
@@ -104,6 +109,8 @@ export function AdminDashboard() {
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [lastUpdated, setLastUpdated] = useState<string | null>(null);
   const [copiedReport, setCopiedReport] = useState(false);
+  const [testingAlert, setTestingAlert] = useState(false);
+  const [testAlertMessage, setTestAlertMessage] = useState<string | null>(null);
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (currentUser) => {
@@ -202,7 +209,6 @@ export function AdminDashboard() {
     ).getTime();
     const totalTimeMs = Math.max(0, endMs - startMs);
 
-    // Compute time spent per stage from chronological interactions
     const stageDurations: Record<string, number> = {};
     const stagesVisited: string[] = [];
 
@@ -227,6 +233,13 @@ export function AdminDashboard() {
         at: e.createdAt,
       }));
 
+    const lettersOpened = events
+      .filter((e) => e.eventName === 'letter_opened')
+      .map((e) => ({
+        title: String(e.eventData['letterTitle'] ?? e.eventData['letterId'] ?? 'Letter'),
+        at: e.createdAt,
+      }));
+
     const miniGameAnswers = events
       .filter((e) => e.eventName === 'minigame_answered')
       .map((e) => ({
@@ -235,6 +248,10 @@ export function AdminDashboard() {
         answer: String(e.eventData['answer'] ?? ''),
         at: e.createdAt,
       }));
+
+    const dateEvent = [...events]
+      .reverse()
+      .find((e) => e.eventName === 'date_preference_selected');
 
     const proposalEvent = [...events]
       .reverse()
@@ -247,7 +264,13 @@ export function AdminDashboard() {
       stagesVisited,
       stageDurations,
       appreciationCards,
+      lettersOpened,
       miniGameAnswers,
+      datePreference:
+        selectedSession.datePreference ??
+        (typeof dateEvent?.eventData['adventureTitle'] === 'string'
+          ? dateEvent.eventData['adventureTitle']
+          : null),
       proposalResponse:
         selectedSession.proposalResponse ??
         (typeof proposalEvent?.eventData['response'] === 'string'
@@ -261,15 +284,18 @@ export function AdminDashboard() {
     const lines = [
       'SOMEWHERE BETWEEN US — SESSION REPORT',
       `Session ID: ${sessionReport.session.sessionId}`,
+      `Status: ${sessionReport.session.completionStatus}`,
       `Started: ${formatDateTime(sessionReport.session.startedAt)}`,
       `Completed: ${formatDateTime(sessionReport.session.completedAt)}`,
       `Total Time Spent: ${formatDuration(sessionReport.totalTimeMs)}`,
       `Stages Visited: ${sessionReport.stagesVisited.map((s) => STAGE_LABELS[s] ?? s).join(' -> ')}`,
       `Appreciation Cards Opened: ${sessionReport.appreciationCards.map((c) => c.title).join(', ') || 'None yet'}`,
+      `Letters Opened: ${sessionReport.lettersOpened.map((l) => l.title).join(', ') || 'None yet'}`,
       'Mini-Game Answers:',
       ...sessionReport.miniGameAnswers.map(
-        (a) => `  Q${a.questionNumber}: ${a.question} => ${a.answer}`,
+        (a) => `  Round ${a.questionNumber}: ${a.question} => ${a.answer}`,
       ),
+      `First Adventure Selection: ${sessionReport.datePreference ?? 'Not selected yet'}`,
       `Final Proposal Response: ${sessionReport.proposalResponse ?? 'Pending'}`,
       `Total Interactions: ${sessionReport.events.length}`,
     ];
@@ -310,8 +336,8 @@ export function AdminDashboard() {
             Somewhere Between Us
           </h1>
           <p className="mt-3 text-sm text-[#8A7477] leading-relaxed">
-            Sign in with your Google account to view Deval&apos;s live journey,
-            mini-game answers, and proposal response.
+            Sign in with the configured creator Google account to view Deval&apos;s
+            live journey, opened letters, game answers, date pick, and proposal response.
           </p>
 
           {authError && (
@@ -361,12 +387,13 @@ export function AdminDashboard() {
   const completedSessions =
     data?.sessions.filter((s) => s.completionStatus === 'completed').length ?? 0;
   const latestSession = data?.sessions[0] ?? null;
+  const latestDatePick =
+    data?.sessions.find((s) => s.datePreference)?.datePreference ?? null;
   const latestProposal =
     data?.sessions.find((s) => s.proposalResponse)?.proposalResponse ?? null;
 
   return (
     <div className="min-h-screen bg-[#FAF8F7] text-[#493746]">
-      {/* Top Bar Contract */}
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-sm border-b border-[#493746]/10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 text-sm min-w-0">
@@ -419,17 +446,51 @@ export function AdminDashboard() {
       </header>
 
       <main className="max-w-7xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
-        {/* Account & Notification Status Strip */}
         <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-[#8A7477]">
           <div className="flex flex-wrap items-center gap-2">
             <span>Signed in as {user.email}</span>
             <span aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1.5">
               <Mail className="w-3.5 h-3.5 text-[#D98598]" />
-              {data?.emailConfigured
-                ? 'Email alerts active'
-                : 'Email alerts standby (add RESEND_API_KEY & NOTIFICATION_TO_EMAIL in Secrets to enable)'}
+              {data?.emailConfigured || data?.webhookConfigured
+                ? 'Milestone alerts active'
+                : 'Milestone alerts standby (set RESEND_API_KEY + NOTIFICATION_TO_EMAIL or WEBHOOK_URL in Secrets)'}
             </span>
+            {(data?.emailConfigured || data?.webhookConfigured) && (
+              <button
+                type="button"
+                disabled={testingAlert}
+                onClick={async () => {
+                  setTestingAlert(true);
+                  setTestAlertMessage(null);
+                  try {
+                    const res = await authFetch('/api/admin/test-notification', {
+                      method: 'POST',
+                    });
+                    const body = (await res.json()) as {
+                      emailSent?: boolean;
+                      webhookSent?: boolean;
+                      error?: string;
+                    };
+                    if (body.emailSent || body.webhookSent) {
+                      setTestAlertMessage('Test alert sent!');
+                    } else {
+                      setTestAlertMessage(body.error ?? 'Could not deliver test alert.');
+                    }
+                  } catch {
+                    setTestAlertMessage('Failed to send test alert.');
+                  } finally {
+                    setTestingAlert(false);
+                  }
+                }}
+                className="ml-1 underline underline-offset-2 text-[#493746] hover:text-[#D98598] cursor-pointer disabled:opacity-50"
+              >
+                {testingAlert ? 'Sending...' : 'Send test alert'}
+              </button>
+            )}
+            {testAlertMessage && (
+              <span className="font-medium text-[#493746]">{testAlertMessage}</span>
+            )}
           </div>
           {lastUpdated && (
             <span className="tabular-nums">Updated {lastUpdated}</span>
@@ -443,7 +504,7 @@ export function AdminDashboard() {
         )}
 
         {/* KPI Summary Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="bg-white rounded-xl border border-[#493746]/10 p-5">
             <p className="text-xs text-[#8A7477]">Total Sessions</p>
             <p className="mt-1.5 text-2xl font-semibold tabular-nums text-[#493746]">
@@ -459,23 +520,29 @@ export function AdminDashboard() {
           </div>
 
           <div className="bg-white rounded-xl border border-[#493746]/10 p-5">
-            <p className="text-xs text-[#8A7477]">Latest Stage</p>
-            <p className="mt-1.5 text-lg font-semibold text-[#493746] truncate">
+            <p className="text-xs text-[#8A7477]">Current Activity</p>
+            <p className="mt-1.5 text-base font-semibold text-[#493746] truncate">
               {latestSession
                 ? STAGE_LABELS[latestSession.currentStage] ?? latestSession.currentStage
                 : 'Waiting for first open'}
             </p>
           </div>
 
-          <div className="bg-white rounded-xl border border-[#D98598]/35 p-5">
+          <div className="bg-white rounded-xl border border-[#493746]/10 p-5">
+            <p className="text-xs text-[#8A7477]">First Adventure</p>
+            <p className="mt-1.5 text-base font-semibold text-[#493746] truncate">
+              {latestDatePick ?? 'Not picked yet'}
+            </p>
+          </div>
+
+          <div className="col-span-2 lg:col-span-1 bg-white rounded-xl border border-[#D98598]/35 p-5">
             <p className="text-xs text-[#8A7477]">Proposal Response</p>
-            <p className="mt-1.5 text-lg font-semibold text-[#D98598] truncate">
+            <p className="mt-1.5 text-base font-semibold text-[#D98598] truncate">
               {latestProposal ?? 'Awaiting response'}
             </p>
           </div>
         </div>
 
-        {/* Empty State */}
         {data && data.sessions.length === 0 ? (
           <div className="bg-white rounded-2xl border border-[#493746]/10 p-12 text-center">
             <Heart className="w-10 h-10 text-[#D98598] mx-auto mb-3" />
@@ -484,25 +551,25 @@ export function AdminDashboard() {
             </h2>
             <p className="mt-2 max-w-md mx-auto text-sm text-[#8A7477]">
               No interactions have been recorded yet. As soon as she opens the
-              welcome screen, her progress, card reveals, quiz answers, and
-              proposal response will appear here in real time.
+              welcome screen, her progress, opened cards, letters, quiz choices,
+              date preference, and proposal response will appear here live.
             </p>
           </div>
         ) : (
           data && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-              {/* Left Column: Session History List */}
+              {/* Session History */}
               <div className="lg:col-span-4 bg-white rounded-xl border border-[#493746]/10 overflow-hidden">
                 <div className="px-5 py-4 border-b border-[#493746]/10 flex items-center justify-between">
                   <h2 className="text-sm font-semibold text-[#493746]">
                     Session History
                   </h2>
                   <span className="text-xs text-[#8A7477] tabular-nums">
-                    {data.sessions.length} total
+                    {data.sessions.length} visits
                   </span>
                 </div>
 
-                <div className="divide-y divide-[#493746]/8 max-h-[540px] overflow-y-auto">
+                <div className="divide-y divide-[#493746]/8 max-h-[560px] overflow-y-auto">
                   {data.sessions.map((s) => {
                     const isSelected = s.sessionId === selectedSessionId;
                     const isDone = s.completionStatus === 'completed';
@@ -529,18 +596,23 @@ export function AdminDashboard() {
                           </span>
                         </div>
 
-                        <div className="mt-1.5 flex items-center gap-2 text-xs text-[#8A7477] tabular-nums">
-                          <span>Started {formatDateTime(s.startedAt)}</span>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-[#8A7477] tabular-nums">
+                          <span>{formatDateTime(s.startedAt)}</span>
                           {s.revisitCount > 0 && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span>{s.revisitCount} replays</span>
+                              <span>Revisit</span>
                             </>
                           )}
                         </div>
 
+                        {s.datePreference && (
+                          <p className="mt-1.5 text-xs text-[#8B6F68]">
+                            Date pick: {s.datePreference}
+                          </p>
+                        )}
                         {s.proposalResponse && (
-                          <p className="mt-1.5 text-xs font-medium text-[#D98598]">
+                          <p className="mt-1 text-xs font-medium text-[#D98598]">
                             Answered: {s.proposalResponse}
                           </p>
                         )}
@@ -550,7 +622,7 @@ export function AdminDashboard() {
                 </div>
               </div>
 
-              {/* Right Column: Final Response Report + Chronological Activity Feed */}
+              {/* Session Report + Chronological Timeline */}
               <div className="lg:col-span-8 space-y-6">
                 {sessionReport && (
                   <div className="bg-white rounded-xl border border-[#493746]/10 p-6">
@@ -588,7 +660,6 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Timing & Outcome Grid */}
                     <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
                       <div>
                         <p className="text-xs text-[#8A7477]">Start Time</p>
@@ -609,19 +680,44 @@ export function AdminDashboard() {
                         </p>
                       </div>
                       <div>
-                        <p className="text-xs text-[#8A7477]">Total Interactions</p>
-                        <p className="mt-1 font-medium tabular-nums">
-                          {sessionReport.events.length}
+                        <p className="text-xs text-[#8A7477]">Completion Status</p>
+                        <p className="mt-1 font-medium">
+                          {sessionReport.session.completionStatus === 'completed'
+                            ? 'Completed'
+                            : 'In progress'}
                         </p>
                       </div>
                     </div>
 
-                    {/* Time Spent Per Stage */}
+                    {/* Date & Proposal Outcome Strip */}
+                    <div className="mt-5 pt-5 border-t border-[#493746]/10 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="p-4 rounded-xl bg-[#FAF8F7] border border-[#493746]/8">
+                        <p className="text-xs text-[#8A7477] inline-flex items-center gap-1.5">
+                          <Compass className="w-3.5 h-3.5 text-[#A99ACB]" />
+                          <span>Date Preference</span>
+                        </p>
+                        <p className="mt-1 text-base font-semibold text-[#493746]">
+                          {sessionReport.datePreference ?? 'Not selected yet'}
+                        </p>
+                      </div>
+
+                      <div className="p-4 rounded-xl bg-[#FCE8EC]/45 border border-[#D98598]/25">
+                        <p className="text-xs text-[#8A7477] inline-flex items-center gap-1.5">
+                          <Heart className="w-3.5 h-3.5 text-[#D98598]" />
+                          <span>Proposal Response</span>
+                        </p>
+                        <p className="mt-1 text-base font-semibold text-[#D98598]">
+                          {sessionReport.proposalResponse ?? 'Pending'}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Stage Durations */}
                     <div className="mt-6 pt-5 border-t border-[#493746]/10">
                       <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8A7477] mb-3">
                         Stages Visited & Time Spent
                       </h3>
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {sessionReport.stagesVisited.map((stage) => (
                           <div
                             key={stage}
@@ -639,11 +735,11 @@ export function AdminDashboard() {
                       </div>
                     </div>
 
-                    {/* Appreciation Cards & Mini-Game Answers */}
-                    <div className="mt-6 pt-5 border-t border-[#493746]/10 grid grid-cols-1 md:grid-cols-2 gap-6">
+                    {/* Cards, Letters & Mini-Game Answers */}
+                    <div className="mt-6 pt-5 border-t border-[#493746]/10 grid grid-cols-1 md:grid-cols-3 gap-6">
                       <div>
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8A7477] mb-2.5">
-                          Appreciation Cards Opened ({sessionReport.appreciationCards.length}/5)
+                          Cards Opened ({sessionReport.appreciationCards.length}/5)
                         </h3>
                         {sessionReport.appreciationCards.length === 0 ? (
                           <p className="text-xs text-[#8A7477]">None opened yet.</p>
@@ -652,10 +748,10 @@ export function AdminDashboard() {
                             {sessionReport.appreciationCards.map((c, idx) => (
                               <li
                                 key={idx}
-                                className="flex items-center justify-between text-[#493746]"
+                                className="flex items-center justify-between gap-2 text-[#493746]"
                               >
-                                <span>{c.title}</span>
-                                <span className="text-xs text-[#8A7477] tabular-nums">
+                                <span className="truncate">{c.title}</span>
+                                <span className="text-xs text-[#8A7477] tabular-nums shrink-0">
                                   {new Date(c.at).toLocaleTimeString()}
                                 </span>
                               </li>
@@ -666,7 +762,30 @@ export function AdminDashboard() {
 
                       <div>
                         <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8A7477] mb-2.5">
-                          Mini-Game Answers
+                          Letters Opened ({sessionReport.lettersOpened.length}/3)
+                        </h3>
+                        {sessionReport.lettersOpened.length === 0 ? (
+                          <p className="text-xs text-[#8A7477]">None opened yet.</p>
+                        ) : (
+                          <ul className="space-y-1.5 text-sm">
+                            {sessionReport.lettersOpened.map((l, idx) => (
+                              <li
+                                key={idx}
+                                className="flex items-center justify-between gap-2 text-[#493746]"
+                              >
+                                <span className="truncate">{l.title}</span>
+                                <span className="text-xs text-[#8A7477] tabular-nums shrink-0">
+                                  {new Date(l.at).toLocaleTimeString()}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
+
+                      <div>
+                        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#8A7477] mb-2.5">
+                          This-or-That Answers
                         </h3>
                         {sessionReport.miniGameAnswers.length === 0 ? (
                           <p className="text-xs text-[#8A7477]">Not answered yet.</p>
@@ -675,7 +794,7 @@ export function AdminDashboard() {
                             {sessionReport.miniGameAnswers.map((a, idx) => (
                               <li key={idx} className="text-[#493746]">
                                 <span className="text-xs text-[#8A7477] block">
-                                  Q{a.questionNumber}: {a.question}
+                                  {a.question}
                                 </span>
                                 <span className="font-medium text-[#D98598]">
                                   {a.answer}
@@ -689,11 +808,11 @@ export function AdminDashboard() {
                   </div>
                 )}
 
-                {/* Chronological Live Activity Feed */}
+                {/* Timeline of Interactions */}
                 <div className="bg-white rounded-xl border border-[#493746]/10 overflow-hidden">
                   <div className="px-6 py-4 border-b border-[#493746]/10 flex items-center justify-between">
                     <h2 className="text-sm font-semibold text-[#493746]">
-                      Chronological Activity Feed
+                      Timeline of Interactions
                     </h2>
                     <span className="text-xs text-[#8A7477] tabular-nums">
                       {sessionReport?.events.length ?? 0} events
@@ -715,11 +834,15 @@ export function AdminDashboard() {
                           const detailText =
                             typeof ev.eventData['response'] === 'string'
                               ? `Response: ${ev.eventData['response']}`
-                              : typeof ev.eventData['answer'] === 'string'
-                                ? `Selected: ${ev.eventData['answer']}`
-                                : typeof ev.eventData['cardTitle'] === 'string'
-                                  ? `Opened: ${ev.eventData['cardTitle']}`
-                                  : '—';
+                              : typeof ev.eventData['adventureTitle'] === 'string'
+                                ? `Picked: ${ev.eventData['adventureTitle']}`
+                                : typeof ev.eventData['letterTitle'] === 'string'
+                                  ? `Opened: ${ev.eventData['letterTitle']}`
+                                  : typeof ev.eventData['answer'] === 'string'
+                                    ? `Picked: ${ev.eventData['answer']}`
+                                    : typeof ev.eventData['cardTitle'] === 'string'
+                                      ? `Unfolded: ${ev.eventData['cardTitle']}`
+                                      : '—';
 
                           return (
                             <tr key={ev.eventId} className="hover:bg-[#FAF8F7]/70">

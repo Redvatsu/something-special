@@ -53,6 +53,24 @@ function CardDoodle({ doodle }: { doodle: AppreciationCardItem['doodle'] }) {
 export function ScrapbookCard({ card, isOpen, onReveal, index }: ScrapbookCardProps) {
   const prefersReducedMotion = useReducedMotion();
 
+  const surfaceStyles: Record<AppreciationCardItem['styleVariant'], string> = {
+    taped: isOpen
+      ? 'bg-white border-[#D98598]/40 rounded-2xl'
+      : 'bg-[#FFFDFB] border-[#D98598]/22 rounded-2xl',
+    stamped: isOpen
+      ? 'bg-[#FFF9F3] border-[#A99ACB]/45 rounded-xl border-dashed'
+      : 'bg-[#FFF9F3] border-[#A99ACB]/30 rounded-xl border-dashed',
+    lined: isOpen
+      ? 'bg-white border-[#D98598]/35 rounded-2xl'
+      : 'bg-[#FFFDFB] border-[#D98598]/22 rounded-2xl',
+    polaroid: isOpen
+      ? 'bg-white border-[#F2B8C6] rounded-xl pb-7'
+      : 'bg-white border-[#D98598]/25 rounded-xl pb-7',
+    keepsake: isOpen
+      ? 'bg-[#FCE8EC]/45 border-[#D98598]/45 rounded-3xl'
+      : 'bg-[#FCE8EC]/25 border-[#D98598]/25 rounded-3xl',
+  };
+
   return (
     <motion.button
       type="button"
@@ -60,22 +78,34 @@ export function ScrapbookCard({ card, isOpen, onReveal, index }: ScrapbookCardPr
       aria-expanded={isOpen}
       initial={prefersReducedMotion ? false : { opacity: 0, y: 18 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.45, delay: index * 0.08, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: 0.45, delay: index * 0.07, ease: [0.16, 1, 0.3, 1] }}
       whileHover={prefersReducedMotion ? undefined : { y: -4, rotate: 0 }}
       whileTap={prefersReducedMotion ? undefined : { scale: 0.985 }}
-      className={`group relative w-full text-left rounded-2xl p-5 sm:p-6 transition-all cursor-pointer ${
+      className={`group relative w-full text-left p-5 sm:p-6 border transition-all cursor-pointer shadow-[0_12px_28px_-18px_rgba(73,55,70,0.2)] hover:border-[#D98598]/55 ${
         card.tiltClass
-      } ${
-        isOpen
-          ? 'bg-white border border-[#D98598]/40 shadow-[0_16px_34px_-18px_rgba(73,55,70,0.22)]'
-          : 'bg-[#FFFDFB] border border-[#D98598]/22 shadow-[0_10px_24px_-16px_rgba(73,55,70,0.16)] hover:border-[#D98598]/45'
-      }`}
+      } ${surfaceStyles[card.styleVariant]}`}
     >
-      {/* Cute washi tape accent on top */}
-      <span
-        aria-hidden="true"
-        className="washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-5 rounded-sm -rotate-2 opacity-85"
-      />
+      {/* Distinct scrapbook corner/top motif */}
+      {card.styleVariant === 'taped' && (
+        <span
+          aria-hidden="true"
+          className="washi-tape absolute -top-2.5 left-1/2 -translate-x-1/2 w-16 h-5 rounded-sm -rotate-2 opacity-85"
+        />
+      )}
+      {card.styleVariant === 'stamped' && (
+        <span
+          aria-hidden="true"
+          className="absolute top-3 right-3 w-7 h-8 border border-dashed border-[#A99ACB]/50 bg-[#EEE8FA]/60 rounded-sm flex items-center justify-center text-[10px] text-[#8B6F68]"
+        >
+          ♡
+        </span>
+      )}
+      {card.styleVariant === 'polaroid' && (
+        <span
+          aria-hidden="true"
+          className="washi-tape absolute -top-2.5 left-6 w-12 h-4 rounded-sm -rotate-6 opacity-80"
+        />
+      )}
 
       <div className="flex items-start justify-between gap-3 pt-1">
         <div>
@@ -86,21 +116,36 @@ export function ScrapbookCard({ card, isOpen, onReveal, index }: ScrapbookCardPr
             {card.title}
           </h3>
         </div>
-        <div className="shrink-0 mt-0.5">
-          <CardDoodle doodle={card.doodle} />
-        </div>
+        {card.styleVariant !== 'stamped' && (
+          <div className="shrink-0 mt-0.5">
+            <CardDoodle doodle={card.doodle} />
+          </div>
+        )}
       </div>
 
-      <div className="mt-4 min-h-[54px] flex items-center">
+      <div
+        className={`mt-4 min-h-[60px] flex flex-col justify-center ${
+          card.styleVariant === 'lined'
+            ? 'bg-[linear-gradient(transparent_27px,rgba(217,133,152,0.14)_28px)] bg-[length:100%_28px] pt-1'
+            : ''
+        }`}
+      >
         {isOpen ? (
-          <motion.p
+          <motion.div
             initial={prefersReducedMotion ? false : { opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.32, ease: [0.16, 1, 0.3, 1] }}
-            className="text-[15px] leading-relaxed text-[#493746]/90"
+            className="space-y-2"
           >
-            {card.message}
-          </motion.p>
+            <p className="text-[15px] leading-relaxed text-[#493746]/90">
+              {card.message}
+            </p>
+            {card.personalNote && (
+              <p className="font-hand text-lg text-[#D98598] leading-snug">
+                {card.personalNote}
+              </p>
+            )}
+          </motion.div>
         ) : (
           <div className="w-full py-2.5 px-3.5 rounded-xl bg-[#FCE8EC]/55 border border-dashed border-[#D98598]/35 flex items-center justify-between">
             <span className="font-hand text-lg text-[#8B6F68]">

@@ -33,19 +33,29 @@ export const requireAdmin = async (
   try {
     const decoded = await adminAuth.verifyIdToken(token);
     const email = decoded.email ?? '';
-    if (!email) {
-      res.status(403).json({ error: 'Forbidden: Verified email required' });
+    if (!email || decoded.email_verified === false) {
+      res.status(403).json({ error: 'Forbidden: Verified Google email required' });
       return;
     }
 
-    const adminUser = await getOrCreateAdminUser(decoded.uid, email);
-    if (!adminUser.isAdmin) {
-      res.status(403).json({ error: 'Forbidden: Only the creator can access this dashboard' });
+    const result = await getOrCreateAdminUser(decoded.uid, email);
+    if (result.missingAdminConfig) {
+      res.status(403).json({
+        error:
+          'Admin access is locked until ADMIN_EMAIL is configured in Settings -> Secrets.',
+      });
+      return;
+    }
+
+    if (!result.isAdmin || !result.user) {
+      res.status(403).json({
+        error: 'Forbidden: Only the configured creator account can access this dashboard.',
+      });
       return;
     }
 
     req.user = decoded;
-    req.adminRecord = adminUser;
+    req.adminRecord = result.user;
     next();
   } catch (error) {
     console.error('Error verifying admin Firebase ID token:', error);

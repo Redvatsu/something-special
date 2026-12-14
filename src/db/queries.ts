@@ -10,42 +10,28 @@ export interface IncomingTrackEvent {
   clientTimestamp?: string;
 }
 
+function getConfiguredAdminEmails(): string[] {
+  const raw = process.env['ADMIN_EMAIL'] ?? '';
+  return raw
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter((entry) => entry.length > 0 && entry.includes('@'));
+}
+
 export async function getOrCreateAdminUser(uid: string, email: string) {
   try {
     const normalizedEmail = email.trim().toLowerCase();
-    const configuredAdmin = process.env['ADMIN_EMAIL']?.trim().toLowerCase();
+    const configuredAdmins = getConfiguredAdminEmails();
 
-    const existingUser = await db
-      .select()
-      .from(users)
-      .where(eq(users.uid, uid))
-      .limit(1);
-
-    if (existingUser.length > 0) {
-      const user = existingUser[0];
-      if (configuredAdmin && normalizedEmail === configuredAdmin && !user.isAdmin) {
-        const updated = await db
-          .update(users)
-          .set({ isAdmin: true, email: normalizedEmail })
-          .where(eq(users.uid, uid))
-          .returning();
-        return updated[0];
-      }
-      return user;
+    if (configuredAdmins.length === 0) {
+      return {
+        user: null,
+        isAdmin: false,
+        missingAdminConfig: true,
+      };
     }
 
-    const existingAdmins = await db
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.isAdmin, true))
-      .limit(1);
-
-    let shouldBeAdmin = false;
-    if (configuredAdmin) {
-      shouldBeAdmin = normalizedEmail === configuredAdmin;
-    } else if (existingAdmins.length === 0) {
-      shouldBeAdmin = true;
-    }
+    const shouldBeAdmin = configuredAdmins.includes(normalizedEmail);
 
     const inserted = await db
       .insert(users)
@@ -56,11 +42,18 @@ export async function getOrCreateAdminUser(uid: string, email: string) {
       })
       .onConflictDoUpdate({
         target: users.uid,
-        set: { email: normalizedEmail },
+        set: {
+          email: normalizedEmail,
+          isAdmin: shouldBeAdmin,
+        },
       })
       .returning();
 
-    return inserted[0];
+    return {
+      user: inserted[0],
+      isAdmin: inserted[0].isAdmin,
+      missingAdminConfig: false,
+    };
   } catch (error) {
     console.error('Database admin user lookup failed:', error);
     throw new Error('Authentication verification failed.', { cause: error });
@@ -79,9 +72,12 @@ export async function recordSessionEvents(
         e.eventName === 'website_completed' ||
         e.eventName === 'celebration_opened',
     );
-    const proposalEvent = events.find(
-      (e) => e.eventName === 'proposal_button_selected',
-    );
+    const proposalEvent = [...events]
+      .reverse()
+      .find((e) => e.eventName === 'proposal_button_selected');
+    const dateEvent = [...events]
+      .reverse()
+      .find((e) => e.eventName === 'date_preference_selected');
     const hasRevisit = events.some((e) => e.eventName === 'website_revisited');
 
     const existingSessions = await db
@@ -103,6 +99,10 @@ export async function recordSessionEvents(
       (typeof proposalEvent?.eventData?.['response'] === 'string'
         ? proposalEvent.eventData['response']
         : undefined) ?? existing?.proposalResponse ?? null;
+    const nextDatePreference =
+      (typeof dateEvent?.eventData?.['adventureTitle'] === 'string'
+        ? dateEvent.eventData['adventureTitle']
+        : undefined) ?? existing?.datePreference ?? null;
 
     const insertedEvents: Array<typeof interactions.$inferSelect> = [];
 
@@ -116,6 +116,7 @@ export async function recordSessionEvents(
           completedAt: nextCompletedAt,
           currentStage: nextStage,
           completionStatus: nextStatus,
+          datePreference: nextDatePreference,
           proposalResponse: nextProposalResponse,
           revisitCount: hasRevisit ? 1 : 0,
         })
@@ -126,6 +127,7 @@ export async function recordSessionEvents(
             currentStage: nextStage,
             completionStatus: nextStatus,
             completedAt: nextCompletedAt,
+            datePreference: nextDatePreference,
             proposalResponse: nextProposalResponse,
             revisitCount: hasRevisit
               ? (existing?.revisitCount ?? 0) + 1
@@ -193,5 +195,18 @@ export async function getAdminDashboardData() {
   } catch (error) {
     console.error('Database dashboard query failed:', error);
     throw new Error('Failed to load dashboard data.', { cause: error });
+  }
+}
+
+export async function getSessionInteractionsForSummary(sessionId: string) {
+  try {
+    return await db
+      .select()
+      .from(interactions)
+      .where(eq(interactions.sessionId, sessionId))
+      .orderBy(asc(interactions.createdAt), asc(interactions.id));
+  } catch (error) {
+    console.error('Database session summary lookup failed:', error);
+    return [];
   }
 }
